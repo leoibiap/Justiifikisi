@@ -1,0 +1,129 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    
+    // 0. Global Safety Net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Helpers ---
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid)) && 
+             get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // --- Validation Helpers ---
+
+    function isValidUser(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt']) &&
+             data.email is string && data.email.size() <= 256 &&
+             data.role in ['admin', 'user'] &&
+             (data.get('plan', 'none') in ['none', 'basic', 'pro', 'enterprise']) &&
+             data.createdAt is string;
+    }
+
+    function isValidFolder(data) {
+      return data.keys().hasAll(['name', 'userId', 'createdAt']) &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+             data.userId == request.auth.uid &&
+             data.createdAt is string;
+    }
+
+    function isValidDocument(data) {
+      return data.keys().hasAll(['title', 'content', 'userId', 'createdAt', 'updatedAt']) &&
+             data.title is string && data.title.size() <= 200 &&
+             data.content is string && data.content.size() <= 1000000 &&
+             data.userId == request.auth.uid &&
+             (data.get('folderId', '') == '' || isValidId(data.folderId));
+    }
+
+    function isValidRound(data) {
+      return data.keys().hasAll(['prompt', 'userId', 'createdAt']) &&
+             data.prompt is string && data.prompt.size() <= 50000 &&
+             data.userId == request.auth.uid &&
+             (data.get('outputs', []).size() <= 50) &&
+             (data.get('outputs', []).size() == 0 || data.outputs[0].model is string);
+    }
+
+    // --- Collection Matches ---
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) || isAdmin();
+      allow list: if isAdmin();
+      allow create: if isOwner(userId) && isValidUser(incoming()) && 
+                   (incoming().role == 'user' || (incoming().role == 'admin' && incoming().email == 'kaiocesarlavor22@gmail.com'));
+      allow update: if (isOwner(userId) && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'email', 'role', 'createdAt'])) ||
+                   (isAdmin() && isValidUser(incoming()));
+    }
+
+    match /folders/{folderId} {
+      allow get: if isOwner(existing().userId) || isAdmin();
+      allow delete: if (isOwner(existing().userId) && isVerified()) || isAdmin();
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(folderId) && isValidFolder(incoming());
+      allow update: if ((isOwner(existing().userId) && isVerified()) || isAdmin()) && 
+                    isValidFolder(incoming()) && 
+                    incoming().userId == existing().userId;
+    }
+
+    match /documents/{documentId} {
+      allow get: if isOwner(existing().userId) || isAdmin();
+      allow delete: if (isOwner(existing().userId) && isVerified()) || isAdmin();
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(documentId) && isValidDocument(incoming());
+      allow update: if ((isOwner(existing().userId) && isVerified()) || isAdmin()) && 
+                    isValidDocument(incoming()) && 
+                    incoming().userId == existing().userId;
+    }
+
+    match /rounds/{roundId} {
+      allow get: if isOwner(existing().userId) || isAdmin();
+      allow delete: if (isOwner(existing().userId) && isVerified()) || isAdmin();
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isVerified() && isValidId(roundId) && isValidRound(incoming());
+      allow update: if ((isOwner(existing().userId) && isVerified()) || isAdmin()) && 
+                    isValidRound(incoming()) && 
+                    incoming().userId == existing().userId;
+    }
+
+    match /chats/{chatId} {
+      allow get, delete: if isOwner(existing().userId) || isAdmin();
+      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isSignedIn() && isValidId(chatId) && incoming().userId == request.auth.uid;
+      allow update: if (isOwner(existing().userId) || isAdmin()) && 
+                    incoming().userId == existing().userId;
+    }
+
+    match /templates/{templateId} {
+      allow read: if isSignedIn();
+      allow create: if isSignedIn() && isValidId(templateId);
+      allow update, delete: if isOwner(existing().userId) || isAdmin();
+    }
+  }
+}

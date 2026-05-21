@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "883039244764",
+    "project_id": "gen-lang-client-0464302655",
+    "storage_bucket": "gen-lang-client-0464302655.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:883039244764:android:4O07d8182069f03e583f19",
+        "android_client_info": {
+          "package_name": "com.justifikisi.projweto"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBA9qLaUzQbBe9lm6zDkfVtjP8mpO9bgWw"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

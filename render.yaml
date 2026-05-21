@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: justifikisi
+    env: node
+    buildCommand: npm install && npm run build
+    startCommand: npm start
+    envVars:
+      - key: API_KEY
+        sync: false
+      - key: NODE_ENV
+        value: production
